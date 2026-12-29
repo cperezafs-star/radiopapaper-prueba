@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#ffffff"><title>Radio Paper (prueba)</title>
+<style>
+body{margin:0;font-family:-apple-system,Inter,Roboto,sans-serif;color:#111;background:#fff}
+main{max-width:620px;margin:0 auto;padding:32px 22px 110px;display:flex;flex-direction:column;gap:16px}
+[hidden]{display:none!important}
+h1{margin:0;font-size:32px;letter-spacing:-1px}h2{margin:0;font-size:22px;line-height:1.3}p{margin:0}
+input,textarea,select{font:inherit;box-sizing:border-box;width:100%;border:1px solid #d2d2d7;border-radius:24px;padding:14px 18px;background:#fff;color:#111}
+textarea{border-radius:16px;min-height:100px}
+button,.b{font:inherit;font-weight:600;min-height:50px;border-radius:25px;border:1px solid #d2d2d7;background:#fff;color:#111;padding:0 20px;cursor:pointer}
+.p{background:#ff6a00;border-color:#ff6a00}.on{background:#111;border-color:#111;color:#fff}
+.q{display:flex;align-items:center;gap:8px;border-bottom:1px solid #e5e5ea;padding-bottom:10px}.q span{flex:1}.q button{min-width:64px}
+.m{color:#6e6e73;font-size:14px}.o{color:#b84a00;font-weight:700;font-size:13px}
+.item{text-align:left;border-radius:16px;padding:14px 16px;font-weight:500}
+details{border-bottom:1px solid #e5e5ea;padding-bottom:10px}summary{font-weight:600;min-height:40px;cursor:pointer}
+pre{white-space:pre-wrap;font:inherit;font-size:14px;line-height:1.6;background:#f5f5f7;border-radius:16px;padding:16px;margin:0}
+.logo{align-self:center;margin-top:36px}h1.c{text-align:center}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:center;gap:12px;padding:10px;background:#fff;border-top:1px solid #e5e5ea}
+nav button{border:0;min-width:130px}
+</style></head><body><main>
+<section id="inicio" style="display:flex;flex-direction:column;gap:16px">
+<svg class="logo" width="96" height="96" viewBox="0 0 160 160" role="img" aria-label="Logo"><rect width="160" height="160" rx="36" fill="#ff6a00"/><path d="M44 30h50l26 26v68a8 8 0 0 1-8 8H44a8 8 0 0 1-8-8V38a8 8 0 0 1 8-8z" fill="#fff"/><path d="M94 30l26 26h-20a6 6 0 0 1-6-6z" fill="#111"/><path d="M54 90v14M66 78v38M78 68v58M90 82v30M102 92v10" stroke="#111" stroke-width="7" stroke-linecap="round"/></svg>
+<h1 class="c">Radio Paper</h1>
+<form id="f" style="display:flex;flex-direction:column;gap:12px"><input id="id" aria-label="DOI, PMID o enlace" placeholder="Pega un DOI, PMID o enlace"><button class="p">Buscar</button></form>
+<p id="msg" class="m" role="status"></p>
+</section>
+<section id="ficha" hidden style="display:flex;flex-direction:column;gap:16px">
+<p class="o" id="tipoT"></p><h2 id="titulo"></h2><p class="m" id="meta"></p><p class="m" id="ids"></p>
+<details><summary>Resumen</summary><p id="abs" style="white-space:pre-line;font-size:14px;line-height:1.6"></p></details>
+<details><summary>Autores</summary><p id="aut" style="font-size:14px"></p></details>
+<details><summary>Cambiar tipo</summary><select id="tipo" aria-label="Tipo de artículo"></select></details>
+<button class="p" id="gen">Generar prompt para podcast</button>
+<div id="pbox" hidden style="display:flex;flex-direction:column;gap:10px"><pre id="prompt"></pre><button id="copiar" class="p">Copiar</button></div>
+<div id="preg" style="display:flex;flex-direction:column;gap:10px"></div>
+<label for="com"><strong>Comentarios</strong></label><textarea id="com" placeholder="Escribe aquí"></textarea>
+</section>
+<section id="lib" hidden style="display:flex;flex-direction:column;gap:10px"><h1>Biblioteca</h1><div id="lista" style="display:flex;flex-direction:column;gap:10px"></div></section>
+</main>
+<nav><button id="nI">Inicio</button><button id="nL">Biblioteca</button></nav>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const TIPOS={narrativa:"Review narrativa",sistematica:"Revisión sistemática / metaanálisis",alcance:"Scoping review",ensayo:"Ensayo clínico",observacional:"Observacional",preclinico:"Básico o preclínico",otro:"Otro"};
+const PASOS={
+narrativa:["Es una review narrativa","tema y por qué importa; alcance; cada eje temático en orden; acuerdos, controversias y vacíos; propuesta de los autores separada de la evidencia; posible sesgo de selección"],
+sistematica:["Es una revisión sistemática o metaanálisis","pregunta; bases, fechas y criterios de selección; número de estudios; riesgo de sesgo; resultados con cifras e intervalos; efecto combinado y heterogeneidad si aplica; certeza y limitaciones"],
+alcance:["Es una scoping review y no mide eficacia","pregunta y conceptos; búsqueda y selección; cuántos estudios, de qué tipo, dónde y cuándo; temas; vacíos de investigación; qué no se puede concluir"],
+ensayo:["Es un ensayo clínico","problema clínico; hipótesis, registro y diseño; participantes, grupos, asignación y enmascaramiento; desenlaces; resultados con cifras e intervalos; eventos adversos; financiamiento, conflictos y limitaciones; no dar recomendaciones médicas"],
+observacional:["Es un estudio observacional","pregunta; población, exposición, desenlace y seguimiento; confusión y ajustes; resultados con cifras; sesgos y limitaciones; por qué asociación no es causa"],
+preclinico:["Es un estudio básico o preclínico","pregunta biológica y conceptos previos; modelo; cada experimento con sus controles y resultados; mecanismo propuesto con una analogía y sus límites; distancia a la aplicación en personas"],
+otro:["Identifiquen qué clase de artículo es","problema y antecedentes; objetivo; cómo llegó a sus conclusiones; resultados o ideas principales; limitaciones; qué no permite concluir"]};
+const NCBI="https://eutils.ncbi.nlm.nih.gov/entrez/eutils/";
+async function pedir(url){const r=await fetch(url);if(!r.ok)throw new Error("No respondió el servicio ("+r.status+")");return r}
+function proponerTipo(tipos,titulo){
+  const t=tipos.join("|").toLowerCase(),n=titulo.toLowerCase();
+  if(/scoping/.test(t+n))return"alcance";
+  if(/meta-analysis|systematic review/.test(t)||/systematic review|meta-analysis/.test(n))return"sistematica";
+  if(/review/.test(t))return"narrativa";
+  if(/clinical trial|randomized controlled/.test(t))return"ensayo";
+  if(/observational/.test(t))return"observacional";
+  return"otro";
+}
+async function dePubMed(pmid){
+  const xml=new DOMParser().parseFromString(await(await pedir(NCBI+"efetch.fcgi?db=pubmed&retmode=xml&id="+encodeURIComponent(pmid))).text(),"text/xml");
+  const art=xml.querySelector("PubmedArticle");if(!art)throw new Error("PubMed no encontró ese PMID");
+  const uno=s=>art.querySelector(s)?.textContent.trim()||"",todos=s=>[...art.querySelectorAll(s)].map(e=>e.textContent.trim());
+  const autores=[...art.querySelectorAll("AuthorList > Author")].map(a=>a.querySelector("CollectiveName")?.textContent||[a.querySelector("ForeName")?.textContent,a.querySelector("LastName")?.textContent].filter(Boolean).join(" "));
+  const titulo=uno("ArticleTitle");
+  return{titulo,first:autores[0]||"",senior:autores.length>1?autores.at(-1):"",autores:autores.join("; "),revista:uno("Journal > Title"),
+    anio:uno("JournalIssue PubDate Year")||uno("JournalIssue PubDate MedlineDate").slice(0,4),pmid,
+    doi:uno('PubmedData > ArticleIdList > ArticleId[IdType="doi"]'),abstract:todos("Abstract > AbstractText").join("\n"),
+    claves:todos("KeywordList > Keyword").join(", "),tipo:proponerTipo(todos("PublicationType"),titulo)};
+}
+async function deDOI(doi){
+  const j=await(await pedir(NCBI+"esearch.fcgi?db=pubmed&retmode=json&term="+encodeURIComponent('"'+doi+'"[doi]'))).json();
+  const ids=j.esearchresult?.idlist||[];
+  if(ids.length===1){const a=await dePubMed(ids[0]);if(a.doi.toLowerCase()===doi.toLowerCase())return a}
+  const m=(await(await pedir("https://api.crossref.org/works/"+encodeURIComponent(doi))).json()).message;
+  const autores=(m.author||[]).map(a=>a.name||[a.given,a.family].filter(Boolean).join(" "));
+  const titulo=(m.title||[""])[0];
+  return{titulo,first:autores[0]||"",senior:autores.length>1?autores.at(-1):"",autores:autores.join("; "),revista:(m["container-title"]||[""])[0],
+    anio:String(m.issued?.["date-parts"]?.[0]?.[0]||""),pmid:"",doi,abstract:(m.abstract||"").replace(/<[^>]+>/g," ").trim(),claves:(m.subject||[]).join(", "),tipo:proponerTipo([],titulo)};
+}
+
+
+let datos=[];try{datos=JSON.parse(localStorage.getItem("rp_prueba")||"[]")}catch(e){}
+let a=null;
+const guardar=()=>{try{localStorage.setItem("rp_prueba",JSON.stringify(datos))}catch(e){$("msg").textContent="No se pudo guardar en este dispositivo."}};
+for(const k in TIPOS)$("tipo").add(new Option(TIPOS[k],k));
+function ver(s){for(const x of ["inicio","ficha","lib"])$(x).hidden=x!==s;scrollTo(0,0)}
+function normalizar(t){
+  t=t.trim();let m=t.match(/10\.\d{4,9}\/[^\s?#"<>]+/);if(m)return{doi:decodeURIComponent(m[0]).replace(/[.,;/]+$/,"")};
+  m=t.match(/pubmed[^\d]*(\d{1,9})/i)||t.match(/^(?:pmid:?\s*)?(\d{1,9})$/i);return m?{pmid:m[1]}:null;
+}
+const GUIA={
+sistematica:["Revisión sistemática o metaanálisis",["La pregunta exacta (población, intervención o exposición, comparación, desenlace)","Dónde y hasta cuándo buscaron, y qué incluyeron y excluyeron","Cuántos estudios y participantes, y de qué calidad","Cada resultado principal con su cifra, intervalo y número de estudios","Heterogeneidad: cuánto difieren los estudios y por qué","Riesgo de sesgo, sesgo de publicación y certeza de la evidencia"],"¿La conclusión de los autores es más fuerte que la certeza de su evidencia?"],
+narrativa:["Revisión narrativa",["Qué problema revisa y por qué ahora","Los ejes temáticos en orden, con la idea central de cada uno","Dónde hay acuerdo, dónde hay controversia y qué falta saber","La propuesta de los autores, separada de la evidencia citada","Cómo eligieron la literatura, si lo dicen"],"¿Qué posturas o estudios podrían haber quedado fuera?"],
+alcance:["Scoping review (mapea, no mide eficacia)",["Pregunta y conceptos","Búsqueda y selección","Cuántos estudios, de qué tipo, dónde y cuándo","Los temas encontrados y los vacíos","Qué no se puede concluir"],"¿Qué vacío es realmente prioritario y cuál solo aparente?"],
+ensayo:["Ensayo clínico",["El problema clínico y la hipótesis","Registro, diseño, aleatorización y enmascaramiento","Participantes: criterios, número y pérdidas","Intervención y comparador, con dosis y duración","Desenlace primario y secundarios, con efecto e intervalo","Eventos adversos, financiamiento y conflictos"],"¿El efecto es relevante en la práctica, además de estadísticamente significativo?"],
+observacional:["Estudio observacional",["Pregunta e hipótesis","Diseño, población, periodo y seguimiento","Cómo midieron exposición y desenlace","Factores de confusión y cómo los ajustaron","Resultados con cifras e intervalos","Sesgos y datos faltantes"],"¿Qué explicaciones alternativas harían que la asociación no sea causal?"],
+preclinico:["Estudio básico o preclínico",["La pregunta biológica y los conceptos previos necesarios","El modelo utilizado y por qué","Cada experimento en orden: qué hicieron, con qué control y qué hallaron","El mecanismo propuesto, paso a paso","Replicación y tamaño de muestra"],"¿Qué falta para aplicar esto en personas?"],
+otro:["Artículo (identifica primero qué clase es)",["Problema y antecedentes","Objetivo","Cómo llegó a sus conclusiones","Ideas o resultados principales","Limitaciones"],"¿Qué no permite concluir este artículo?"]};
+function prompt_(){
+  const [nombre,puntos,critica]=GUIA[a.tipo]||GUIA.otro,n="no reportado";
+  return `Podcast en español con dos conductores. Objetivo: que quien escucha COMPRENDA el estudio, no solo que oiga sus datos. Es un profesional con formación científica que no es experto en este tema. Explica con calma, sin tono técnico innecesario. Prioriza entender antes que abreviar: haz un episodio largo. Usa solo la fuente adjunta.
+
+APERTURA OBLIGATORIA: título "${a.titulo}"; revista ${a.revista||n}; año ${a.anio||n}; first author ${a.first||n}; senior author (último autor) ${a.senior||n}.
+
+ABREVIATURAS Y SIGLAS: CADA VEZ que digas una, también la primera y todas las siguientes, di enseguida qué significa. Ejemplo: "el IMC, índice de masa corporal, subió". Nunca digas una sigla sola. No inventes significados: si la fuente no lo aclara, dilo.
+
+TIPO: ${nombre}. Puntos propios de este tipo, repártelos en las secciones: ${puntos.join("; ")}.
+
+Recorre CINCO SECCIONES, anunciando cada una. NO hagas resúmenes de puntos clave durante las secciones: van todos juntos en el cierre.
+
+1. INTRODUCCIÓN: parte de una situación cotidiana. Explica los conceptos previos y los procesos que se estudian, paso a paso: qué ocurre, en qué orden y por qué. Termina con la pregunta del estudio.
+
+2. METODOLOGÍA: narra el experimento o estudio como una historia: quiénes participaron, qué se hizo primero, qué después, qué se midió, con qué y por qué. Di cuáles son las variables y cuenta cómo interactúan (cuál podría influir en cuál y qué otras interfieren). Da un ejemplo concreto de cada procedimiento, siguiendo a un participante o muestra imaginaria (aclara que es un ejemplo). Si es una revisión, explica cómo buscaron y eligieron, y cómo eran los experimentos de los estudios incluidos.
+
+3. RESULTADOS: para cada resultado principal: (a) qué se comparó, (b) la cifra exacta con su unidad, (c) qué prueba estadística se usó, qué pregunta responde y cómo leer ese valor, (d) una analogía de la vida diaria y dónde deja de servir. Explica de forma precisa intervalo de confianza, valor p o tamaño del efecto cuando aparezcan: el valor p no es la probabilidad de que la hipótesis sea cierta.
+
+4. DISCUSIÓN: qué significan los resultados, por qué podrían ocurrir, con qué otros estudios coinciden o no, y limitaciones explicadas con ejemplos. Un conductor pregunta como estudiante: ${critica}
+
+5. CONCLUSIÓN: qué se puede afirmar, qué no, y para qué sirve en la práctica y la docencia.
+
+COMPRENSIÓN: cuando algo sea difícil, el otro conductor lo pregunta y se vuelve a explicar más simple. No inventes datos; si algo no está, di "no se reporta". Distingue asociación de causalidad. Si solo tienes el resumen, adviértelo al inicio.
+
+CIERRE OBLIGATORIO, en este orden:
+A. "Para recordar": tres cosas de la introducción, tres de la metodología, tres de los resultados, tres de la discusión y tres de la conclusión. Anuncia cada grupo y numera: uno, dos, tres.
+B. "Qué se podría seguir investigando": al menos tres preguntas, y para cada una por qué importa y qué estudio la respondería. Separa lo que proponen los autores de lo que proponen ustedes, y dilo.
+C. Repite título, revista, año, first author y senior author.
+FIN DE LA INSTRUCCIÓN.`;
+}
+const PREG=[["creado","¿Creaste el podcast?"],["escuchado","¿Escuchaste el podcast?"],["gusto","¿Te gustó?"],["sirve","¿Sirve para el proyecto?"]];
+function preguntas(){
+  $("preg").textContent="";
+  for(const [k,t] of PREG){
+    const d=document.createElement("div");d.className="q";const s=document.createElement("span");s.textContent=t;d.append(s);
+    for(const [v,l] of [["si","Sí"],["no","No"]]){
+      const b=document.createElement("button");b.textContent=l;const on=a.r[k]?.valor===v;b.className=on?"on":"";b.setAttribute("aria-pressed",on);
+      b.onclick=()=>{a.r[k]=on?null:{valor:v,fecha:new Date().toISOString()};guardar();preguntas()};d.append(b);
+    }
+    $("preg").append(d);
+  }
+}
+function abrir(x){
+  a=x;$("tipoT").textContent=TIPOS[a.tipo].toUpperCase();$("titulo").textContent=a.titulo;
+  $("meta").textContent=[a.first&&"Primer autor: "+a.first,a.senior&&"Último autor: "+a.senior,[a.revista,a.anio].filter(Boolean).join(" · ")].filter(Boolean).join("\n");$("meta").style.whiteSpace="pre-line";
+  $("ids").textContent=[a.doi&&"DOI "+a.doi,a.pmid&&"PMID "+a.pmid].filter(Boolean).join(" · ");
+  $("abs").textContent=a.abstract||"No disponible";$("aut").textContent=a.autores||"No disponible";$("tipo").value=a.tipo;
+  $("com").value=a.comentarios||"";$("pbox").hidden=true;$("copiar").textContent="Copiar";preguntas();ver("ficha");
+}
+$("f").onsubmit=async e=>{
+  e.preventDefault();const n=normalizar($("id").value);
+  if(!n){$("msg").textContent="No reconozco ese número o enlace.";return}
+  const ya=datos.find(x=>(n.doi&&x.doi.toLowerCase()===n.doi.toLowerCase())||(n.pmid&&x.pmid===n.pmid));
+  if(ya){$("msg").textContent="";abrir(ya);return}
+  $("msg").textContent="Buscando…";
+  try{
+    const d=n.doi?await deDOI(n.doi):await dePubMed(n.pmid);
+    const x={...d,r:{},comentarios:""};datos.push(x);guardar();$("msg").textContent="";$("id").value="";abrir(x);
+  }catch(err){$("msg").textContent="No se pudo encontrar. Revisa el dato y tu conexión, y toca Buscar otra vez. ("+err.message+")"}
+};
+$("tipo").onchange=()=>{a.tipo=$("tipo").value;guardar();abrir(a)};
+$("gen").onclick=()=>{$("prompt").textContent=prompt_();$("pbox").hidden=false};
+$("copiar").onclick=async()=>{try{await navigator.clipboard.writeText($("prompt").textContent);$("copiar").textContent="✓ Copiado"}catch(e){getSelection().selectAllChildren($("prompt"));$("copiar").textContent="Texto seleccionado: cópialo"}};
+$("com").oninput=()=>{a.comentarios=$("com").value;guardar()};
+$("nI").onclick=()=>ver("inicio");
+$("nL").onclick=()=>{$("lista").textContent=datos.length?"":"Aún no hay artículos.";for(const x of [...datos].reverse()){const b=document.createElement("button");b.className="item";b.textContent=x.titulo;b.onclick=()=>abrir(x);$("lista").append(b)}ver("lib")};
+</script></body></html>
